@@ -1,0 +1,14 @@
+{
+  "version": "0.9.0",
+  "builds": [
+    {
+      "edition": "USA (NTSC) release, GXOE69",
+      "game_id": "GXOE69",
+      "dol_sha256": "40061b0ce58bc7a3aa4af70bce371855d018fdf70e37e837350c613bea8cbbea",
+      "dol_sha1": "6b621e67f43e4c65d5598a2686bc0b3bd3cd7eea",
+      "dol_size": 4217024,
+      "nro": "ssxot.nro",
+      "nro_sha256": "d877a20d7dc8b5040798eeb6b0fae39846331bac4e0c7613c95c1348d3d752eb"
+    }
+  ]
+}

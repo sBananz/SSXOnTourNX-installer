@@ -1,0 +1,121 @@
+name: Deploy to GitHub Pages
+
+# Adapted from SSX3NX-installer, from defjam-sw-installer (R-drg), itself from the-simpsons-game-nx-installer and
+# nfsmw-nx-installer by StevensND (GPL-3.0).
+# The NRO is not in this repository: it is the ssxot.nro asset of a release of sBananz/SSXOnTourNX. Each deployment
+# downloads it into release/, checks it against release/manifest.json and publishes the page with it.
+#
+# A new release of sBananz/SSXOnTourNX can send a repository_dispatch here:
+#   event_type: ssxontournx-release, client_payload: { "tag": "v0.9.0", "nro_sha256": "<64 hex>" }
+# Then this workflow downloads that release's ssxot.nro, checks that its SHA-256 matches both the hash GitHub
+# recorded for the asset and the one in the payload, writes it into release/manifest.json (nro_sha256, version),
+# commits that to main and deploys. By hand: Actions > Deploy to GitHub Pages > Run workflow, with a tag and
+# "Take this release into the manifest" ticked.
+
+on:
+  push:
+    branches: [main]
+  repository_dispatch:
+    types: [ssxontournx-release]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release of sBananz/SSXOnTourNX to take the NRO from (empty for the latest)
+        required: false
+        default: ''
+      update_manifest:
+        description: Take this release into the manifest (needs a tag)
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write   # the manifest commit of a new release
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_REPO: sBananz/SSXOnTourNX
+      TAG: ${{ inputs.tag || github.event.client_payload.tag }}
+      PAYLOAD_SHA256: ${{ github.event.client_payload.nro_sha256 }}
+      UPDATE_MANIFEST: ${{ github.event_name == 'repository_dispatch' || inputs.update_manifest }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the release named
+        run: |
+          if [ -n "$TAG" ] && ! printf '%s' "$TAG" | grep -Eq '^v?[0-9A-Za-z._-]{1,64}$'; then
+            echo "::error::not a release tag: $TAG"; exit 1
+          fi
+          if [ -n "$PAYLOAD_SHA256" ] && ! printf '%s' "$PAYLOAD_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::not a SHA-256: $PAYLOAD_SHA256"; exit 1
+          fi
+          if [ "$UPDATE_MANIFEST" = true ] && [ -z "$TAG" ]; then
+            echo "::error::taking a release into the manifest needs its tag"; exit 1
+          fi
+
+      - name: Test the package code
+        run: node test/package_node.mjs
+
+      - name: Download the NRO of the release
+        # no tag: the latest release
+        run: gh release download ${TAG:+"$TAG"} --repo "$SOURCE_REPO" --pattern 'ssxot.nro' --dir release --clobber
+
+      - name: Take the release into the manifest
+        if: env.UPDATE_MANIFEST == 'true'
+        run: |
+          actual=$(sha256sum release/ssxot.nro | cut -d' ' -f1)
+          recorded=$(gh release view "$TAG" --repo "$SOURCE_REPO" --json assets \
+            --jq '.assets[] | select(.name == "ssxot.nro") | .digest' | sed 's/^sha256://')
+          echo "downloaded $actual, GitHub recorded ${recorded:-nothing}, payload ${PAYLOAD_SHA256:-nothing}"
+          if [ -n "$recorded" ] && [ "$recorded" != "$actual" ]; then
+            echo "::error::the download does not match the hash GitHub recorded for the asset"; exit 1
+          fi
+          if [ -n "$PAYLOAD_SHA256" ] && [ "$PAYLOAD_SHA256" != "$actual" ]; then
+            echo "::error::the download does not match the hash sent by $SOURCE_REPO"; exit 1
+          fi
+          NRO_SHA256="$actual" VERSION="${TAG#v}" node -e '
+            const fs = require("fs");
+            const m = JSON.parse(fs.readFileSync("release/manifest.json", "utf8"));
+            if (m.builds.length !== 1) throw new Error("expected one build in the manifest");
+            m.builds[0].nro_sha256 = process.env.NRO_SHA256;
+            m.version = process.env.VERSION;
+            fs.writeFileSync("release/manifest.json", JSON.stringify(m, null, 2) + "\n");
+          '
+          if git diff --quiet -- release/manifest.json; then
+            echo "the manifest already names this build"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "manifest: SSXOnTourNX $TAG (nro_sha256 $actual)" -- release/manifest.json
+            git push origin HEAD:main
+          fi
+
+      - name: Check it against the list of builds
+        run: node .github/verify_release.mjs
+
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp -r index.html app.js worker.js sw.js favicon.svg lib release assets _site/
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSXOnTourNX — Switch installer</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <meta name="description" content="Builds the Nintendo Switch package of SSX On Tour (SSXOnTourNX) from your own USA GameCube disc image, in your browser.">
+  <meta name="theme-color" content="#0b1220">
+  <!-- Layout and flow adapted from SSX3NX-installer, from defjam-sw-installer (R-drg), itself from
+       the-simpsons-game-nx-installer and nfsmw-nx-installer by StevensND (GPL-3.0). -->
+  <style>
+    :root { --bg: #0b1220; --panel: rgba(17, 27, 45, .88); --inset: rgba(6, 11, 20, .9); --text: #eef4fb;
+      --muted: #a6b4c6; --accent: #ff6a1a; --accent-hover: #ff8540; --on-accent: #fff; --ice: #bfe3ff;
+      --good: #57c27e; --bad: #ff5b54; --link: #7cc6ff;
+      --line: rgba(255, 255, 255, .1); --gap: clamp(8px, 1.1vh, 14px); --pad: clamp(10px, 1.5vh, 18px); }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { background: var(--bg); }
+    body { margin: 0; min-height: 100vh; color: var(--text);
+      background: radial-gradient(1200px 600px at 80% -10%, rgba(124, 198, 255, .18), transparent 60%),
+        radial-gradient(900px 500px at -10% 110%, rgba(255, 106, 26, .12), transparent 60%), var(--bg);
+      background-attachment: fixed;
+      font: clamp(15px, 1.7vh, 16px)/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { width: 100%; max-width: 860px; margin: 0 auto; padding: clamp(16px, 3vh, 36px) 16px;
+      display: flex; flex-direction: column; gap: calc(var(--gap) * 1.4); }
+    .languages { display: flex; justify-content: center; gap: 8px; }
+    .languages button { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 4px;
+      padding: 3px 10px; font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1.4; cursor: pointer; margin: 0;
+      box-shadow: none; text-transform: none; }
+    .languages button[aria-pressed="true"] { color: #fff; border-color: var(--accent); background: rgba(255, 106, 26, .25); }
+    .wordmark { text-align: center; margin: calc(var(--gap) * 1.2) 0 0; font-weight: 900; font-style: italic;
+      font-size: clamp(2.6rem, 11vw, 4.6rem); line-height: 1; letter-spacing: -.02em; color: var(--ice);
+      text-shadow: 0 4px 24px rgba(124, 198, 255, .35); }
+    .wordmark span { color: var(--accent); }
+    h1 { font-weight: 800; text-align: center; font-size: clamp(1.1rem, 3.6vw, 1.6rem); line-height: 1.2;
+      margin: calc(var(--gap) * .6) 0 0; text-wrap: balance; }
+    h1 .tag { display: inline-block; background: #e60012; color: var(--on-accent); padding: .05em .4em .1em;
+      border-radius: 3px; transform: skewX(-8deg); }
+    p.lead { color: #dbe5f1; text-align: center; margin: var(--gap) auto 0; max-width: 680px; text-wrap: balance; }
+    p.lead strong { white-space: nowrap; }
+    section { position: relative; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+      border-radius: 6px; padding: var(--pad) calc(var(--pad) + 4px); box-shadow: 0 12px 32px rgba(0, 0, 0, .4); }
+    h2 { font-weight: 800; font-size: 1.2em; margin: 0 0 calc(var(--pad) * .5); color: var(--ice); }
+    button, label.button { display: inline-block; background: var(--accent); color: var(--on-accent); border: 0; border-radius: 4px;
+      padding: .55em 1.1em; font-family: inherit; font-size: 1em; font-weight: 800; line-height: 1.3; cursor: pointer;
+      margin: 4px 8px 4px 0; transition: background .12s, transform .12s; box-shadow: 0 3px 0 rgba(0, 0, 0, .35); }
+    button:not(:disabled):hover, label.button:hover { background: var(--accent-hover); transform: translateY(-1px); }
+    button:focus-visible, label.button:focus-within { outline: 2px solid #fff; outline-offset: 2px; }
+    button:disabled { background: #2a3445; color: #7d8898; cursor: default; box-shadow: none; }
+    input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .hint { margin: calc(var(--pad) * .5) 0 0; }
+    .chosen { color: var(--muted); margin-top: calc(var(--pad) * .35); word-break: break-all; }
+    .choices { display: grid; justify-items: start; row-gap: calc(var(--pad) * .4); }
+    .choices button { margin: 0; }
+    .choices button + .flow { margin-top: calc(var(--pad) * .7); }
+    .flow { margin: 0; font-weight: 700; }
+    .detected { margin-top: calc(var(--pad) * .7); background: var(--inset); border: 1px solid var(--line); border-radius: 4px;
+      padding: 10px 16px; }
+    .detected.good { border-color: var(--good); }
+    .detected.bad { border-color: var(--bad); }
+    .detected .title { font-size: 1.15rem; font-weight: 800; }
+    .detected .state { color: var(--muted); }
+    .detected .state.good { color: var(--good); }
+    .detected .state.bad { color: var(--bad); }
+    .fingerprint { font: 12px ui-monospace, monospace; word-break: break-all; user-select: all; margin-top: 4px; }
+    progress { width: 100%; height: 12px; margin-top: calc(var(--pad) * .7); accent-color: var(--accent); }
+    #log { font: 13px/1.45 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; max-height: 96px; overflow: auto;
+      margin: 8px 0 0; }
+    .error { color: var(--bad); }
+    ol { margin: 0; padding-left: 20px; }
+    li + li { margin-top: 4px; }
+    code { background: rgba(0, 0, 0, .45); border: 1px solid var(--line); padding: 1px 5px; border-radius: 3px; color: #fff;
+      font-weight: 700; overflow-wrap: anywhere; }
+    a { color: var(--link); font-weight: 700; text-underline-offset: 2px; }
+    a:hover { color: #b3dcff; }
+    footer { display: flex; flex-direction: column; gap: var(--gap); text-align: center; }
+    .source { margin: 0; font-weight: 800; }
+    .source a { text-decoration: none; margin: 0 10px; display: inline-block; }
+    .source a:hover, .source a:focus-visible { text-decoration: underline; }
+    .credits, .legal { margin: 0; font-size: clamp(12px, 1.35vh, 13.5px); line-height: 1.5; text-wrap: pretty; }
+    .credits { color: #cfd9e5; }
+    .legal { color: #a9b5c4; background: rgba(6, 11, 20, .8); border: 1px solid var(--line); border-radius: 4px; padding: 10px 16px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <nav class="languages" id="languages" aria-label="Language"></nav>
+    <div class="wordmark" aria-hidden="true">SSX On Tour<span>NX</span></div>
+    <h1>SSX On Tour · <span class="tag">Nintendo Switch</span> installer</h1>
+    <p class="lead" data-i18n-html="lead">Makes the <strong>Nintendo Switch</strong> package of <strong>SSX On Tour</strong>
+      from your own <strong>USA GameCube</strong> disc image. Everything runs in <strong>this browser</strong>: your game is never uploaded.</p>
+  </header>
+
+  <section>
+    <h2 data-i18n="step1">1. Choose your disc image</h2>
+    <label class="button" for="iso" data-i18n="formatIso">Disc image (.iso)</label>
+    <input id="iso" type="file" accept=".iso,.gcm">
+    <p class="hint" data-i18n-html="formatHint">A plain GameCube <code>.iso</code> of the USA disc, <code>GXOE69</code>.</p>
+    <div class="chosen" id="chosen">Nothing chosen yet.</div>
+  </section>
+
+  <section>
+    <h2 data-i18n="step2">2. Create the package</h2>
+    <div class="choices">
+      <p class="flow" data-i18n-html="step2First">Installing for the first time (about 1.4 GB):</p>
+      <button id="create" disabled data-i18n="create">Create SSXOnTourNX.zip</button>
+      <p class="flow" data-i18n-html="step2Update">Already installed, and you only want the new version:</p>
+      <button id="update" disabled data-i18n="createUpdate">Create SSXOnTourNX-update.zip</button>
+    </div>
+    <div class="detected" id="detected" hidden>
+      <div class="title" id="detectedTitle"></div>
+      <div class="state" id="detectedState"></div>
+      <div class="fingerprint" id="fingerprint" hidden></div>
+    </div>
+    <progress id="bar" max="1" value="0" hidden></progress>
+    <div id="log" aria-live="polite"></div>
+  </section>
+
+  <section>
+    <h2 data-i18n="step3">3. Copy it to the Switch</h2>
+    <ol>
+      <li data-i18n-html="step3Extract">Extract the downloaded <code>.zip</code> to the root of the SD card: you get
+        <code>sdmc:/switch/ssxot/</code>.</li>
+      <li data-i18n-html="step3Start">Hold <strong>R</strong> while starting any installed game to open the
+        <strong>Homebrew Menu</strong>, then start <strong>SSX On Tour (SSXOnTourNX)</strong>.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <p class="source">
+      <a href="https://github.com/sBananz/SSXOnTourNX" target="_blank" rel="noopener" data-i18n="sourceCode">Source code</a>
+      <a href="https://github.com/sBananz/SSXOnTourNX/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/sBananz/SSXOnTourNX-installer" target="_blank" rel="noopener" data-i18n="installerSource">Installer source</a>
+    </p>
+    <p class="credits" data-i18n-html="credits"></p>
+    <p class="legal" data-i18n="legal"></p>
+  </footer>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
